@@ -1,0 +1,11 @@
+What I would add with more time
+- A reason that has to be typed before Reject is allowed, kept with that claim.
+- A short history on each row: who moved it, from which status, and when.
+- A way to open a new claim from the desk, with the next WC number taken from the highest one already in the list.
+- Saving the working list in the browser so a refresh does not put the sample data back.
+- A warning when the same serial already has a claim still in New or Inspection.
+- Export of the filtered table to a spreadsheet.
+- A small test list for the stage rules: New only goes to Inspection, Inspection only goes to Approved or Rejected, and a closed claim does not move.
+
+AI tools used
+Cursor, with the Grok model, helped draft the dashboard, the one-page proposal, and these notes. The fields, the four statuses, and the WC-1001 sample row follow the task brief. I checked the page in a browser: the counts, search by claim number or serial, the status filter, and the stage buttons.

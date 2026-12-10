@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Megamp warranty claims — backend proposal</title>
+  <style>
+    @page { size: A4; margin: 11mm 13mm 11mm 13mm; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      color: #1c1916;
+      font: 10pt/1.32 "Segoe UI", "Helvetica Neue", sans-serif;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      border-bottom: 1.5px solid #9a4e24;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+    }
+    .mark {
+      margin: 0;
+      font-size: 8.5pt;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #9a4e24;
+    }
+    h1 {
+      margin: 1px 0 0;
+      font: 16.5pt/1.05 "Palatino Linotype", Palatino, Georgia, serif;
+      font-weight: 600;
+    }
+    .page-tag {
+      margin: 0;
+      font-size: 8.5pt;
+      color: #5f584e;
+      text-align: right;
+    }
+    .author-line {
+      margin: 3px 0 0;
+      font-size: 8.5pt;
+      color: #5f584e;
+    }
+    h2 {
+      margin: 8px 0 3px;
+      font-size: 10.5pt;
+      letter-spacing: 0.02em;
+    }
+    p { margin: 0 0 4px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 2px 0 4px;
+    }
+    th, td {
+      border-bottom: 1px solid #e4dcd0;
+      text-align: left;
+      vertical-align: top;
+      padding: 2px 8px 2px 0;
+    }
+    th {
+      font-size: 8pt;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #5f584e;
+      font-weight: 600;
+    }
+    td.role { width: 78px; font-weight: 650; }
+    code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 9pt; }
+    .flow {
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .box {
+      flex: 1;
+      border: 1px solid #1c1916;
+      padding: 5px 8px 6px;
+    }
+    .box b { display: block; font-size: 10pt; }
+    .box span { display: block; color: #5f584e; font-size: 8.5pt; margin-top: 1px; }
+    .arrow {
+      align-self: center;
+      color: #9a4e24;
+      font-size: 14pt;
+      line-height: 1;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <p class="mark">Megamp · Warranty claims</p>
+      <h1>Backend proposal</h1>
+      <p class="author-line">Srujan Kumar K · USN 4NI23CS215</p>
+    </div>
+    <p class="page-tag">One page · store behind the staff desk<br>Statuses stay New, Inspection, Approved, Rejected</p>
+  </header>
+
+  <h2>1. Database and hosting</h2>
+  <p>I would keep the claims in PostgreSQL on Azure Database for PostgreSQL Flexible Server in South India, with one small API on Azure App Service in the same region. The desk in <span class="mono">index.html</span> is used from more than one city. Mysuru and Pune have to read the same row after the shop PC is switched off, so the store cannot be a file on one machine. Managed Postgres gives that shared table, a daily backup, and a status column the API can update in a single transaction. One App Service is enough: the API checks the role and the current stage, then writes. It is not a large system.</p>
+  <p>The tables below are ordinary Postgres. If Megamp later runs the database on a machine of its own, the same tables move and the page stays as it is. The browser still talks only to the API.</p>
+
+  <h2>2. Data</h2>
+  <p><b>claims</b> — one row per claim, the same fields the desk already shows, plus who opened it. <span class="mono">claim_no</span> (primary key, e.g. WC-1001), <span class="mono">serial</span> (indexed for search), <span class="mono">model</span>, <span class="mono">city</span>, <span class="mono">raised_on</span> (date), <span class="mono">status</span> (only the four names above), <span class="mono">opened_by</span> (staff email), <span class="mono">updated_at</span>. Serial is indexed and not unique: the same battery can be rejected and opened again later under a new claim number.</p>
+  <p><b>claim_events</b> — one row every time a status changes. The claims row holds the current stage; this table holds the path. <span class="mono">id</span>, <span class="mono">claim_no</span>, <span class="mono">from_status</span>, <span class="mono">to_status</span>, <span class="mono">reason</span> (required when the new status is Rejected), <span class="mono">actor</span> (staff email), <span class="mono">at</span>.</p>
+  <p><b>staff</b> — who may sign in. <span class="mono">email</span> (primary key), <span class="mono">name</span>, <span class="mono">role</span> (viewer, inspector, approver, admin), <span class="mono">active</span>.</p>
+  <p>Search matches the page: claim number or serial, and an optional status. A stage change is one transaction. The update runs only when the stored status is still the one the button expected, then the event is inserted. If two people act on WC-1001 together, the second request stops instead of skipping Inspection.</p>
+
+  <h2>3. Access</h2>
+  <p>Sign-in is a company email that an admin has already added to <span class="mono">staff</span>. Customers do not get accounts; counter staff open the claim for them. The page sends the session to the API. Only the API holds the database login.</p>
+  <table>
+    <thead>
+      <tr><th>Role</th><th>What they may do</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="role">Viewer</td>
+        <td>Search and read claims. Cannot open a claim and cannot change a status. For staff who answer a customer and do not decide the warranty.</td>
+      </tr>
+      <tr>
+        <td class="role">Inspector</td>
+        <td>Create a claim as New, and move New to Inspection. Cannot approve or reject.</td>
+      </tr>
+      <tr>
+        <td class="role">Approver</td>
+        <td>Move Inspection to Approved, or to Rejected with a reason. Also allowed to do the inspector steps, so a waiting New claim is not stuck.</td>
+      </tr>
+      <tr>
+        <td class="role">Admin</td>
+        <td>Add or disable staff, and correct a status that was set by mistake. The correction is still a claim_events row with a reason.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="flow" aria-label="Browser to API to database">
+    <div class="box">
+      <b>Browser</b>
+      <span>Staff desk. Sends “move WC-1001 to Approved”.</span>
+    </div>
+    <div class="arrow">→</div>
+    <div class="box">
+      <b>API</b>
+      <span>Checks role and current status. Writes claim and event together.</span>
+    </div>
+    <div class="arrow">→</div>
+    <div class="box">
+      <b>PostgreSQL</b>
+      <span>claims, claim_events, staff. South India.</span>
+    </div>
+  </div>
+</body>
+</html>
